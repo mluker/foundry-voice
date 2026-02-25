@@ -17,7 +17,11 @@ A voice chat agent powered by [Azure AI Foundry VoiceLive](https://learn.microso
    pip install -r requirements.txt
    ```
 
-3. **Configure environment** — create a `.env` file with:
+3. **Set up a Foundry agent with your own knowledge**
+
+   In [Azure AI Foundry](https://ai.azure.com/), create a new agent and attach your own data sources (files, Azure AI Search indexes, etc.) as knowledge. This lets the agent answer questions grounded in your content. See the [Foundry agents documentation](https://learn.microsoft.com/azure/ai-services/agents/) for details.
+
+4. **Configure environment** — create a `.env` file with:
 
    ```
    AZURE_VOICELIVE_ENDPOINT=<your endpoint>
@@ -41,3 +45,7 @@ python web_app.py
 ```
 
 Then open [http://localhost:8765](http://localhost:8765) in your browser and start talking.
+
+![Agent Web UI](images/agent-web.png)
+
+
