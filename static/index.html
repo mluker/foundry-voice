@@ -1,0 +1,1530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Voice Agent Chat</title>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1117;
+      --surface: #1a1d27;
+      --surface2: #252836;
+      --border: #2e3142;
+      --text: #e4e6f0;
+      --text-dim: #8b8fa3;
+      --accent: #6c63ff;
+      --accent-glow: rgba(108, 99, 255, 0.35);
+      --user-bubble: #2a4a6b;
+      --agent-bubble: #2b2d3a;
+      --danger: #ff4d6a;
+      --success: #34d399;
+      --radius: 14px;
+    }
+
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ---- Header ---- */
+    header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 16px 24px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    header .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 18px;
+      font-weight: 600;
+    }
+
+    header .logo svg {
+      width: 28px;
+      height: 28px;
+      color: var(--accent);
+    }
+
+    #status-badge {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--text-dim);
+    }
+
+    #status-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--text-dim);
+      transition: background 0.3s;
+    }
+
+    #status-dot.connected { background: var(--success); }
+    #status-dot.error     { background: var(--danger); }
+    #status-dot.speaking  { background: #fbbf24; }
+
+    /* ---- Chat Area ---- */
+    #chat-container {
+      flex: 1;
+      overflow-y: auto;
+      padding: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scroll-behavior: smooth;
+    }
+
+    #chat-container::-webkit-scrollbar { width: 6px; }
+    #chat-container::-webkit-scrollbar-track { background: transparent; }
+    #chat-container::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+
+    .message {
+      max-width: 75%;
+      padding: 12px 16px;
+      border-radius: var(--radius);
+      font-size: 15px;
+      line-height: 1.55;
+      animation: fadeIn 0.25s ease;
+      word-wrap: break-word;
+    }
+
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    .message.user {
+      align-self: flex-end;
+      background: var(--user-bubble);
+      border-bottom-right-radius: 4px;
+    }
+
+    .message.agent {
+      align-self: flex-start;
+      background: var(--agent-bubble);
+      border-bottom-left-radius: 4px;
+    }
+
+    .message .label {
+      font-size: 11px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      margin-bottom: 4px;
+      color: var(--text-dim);
+    }
+
+    .message.user .label { color: #7cb3e0; }
+    .message.agent .label { color: #a78bfa; }
+
+    /* ---- Markdown content in agent messages ---- */
+    .message.agent .md-body h1,
+    .message.agent .md-body h2,
+    .message.agent .md-body h3,
+    .message.agent .md-body h4 {
+      margin-top: 12px;
+      margin-bottom: 6px;
+      font-weight: 600;
+      line-height: 1.3;
+    }
+    .message.agent .md-body h1 { font-size: 1.3em; }
+    .message.agent .md-body h2 { font-size: 1.15em; }
+    .message.agent .md-body h3 { font-size: 1.05em; }
+
+    .message.agent .md-body p {
+      margin: 6px 0;
+    }
+
+    .message.agent .md-body ol,
+    .message.agent .md-body ul {
+      margin: 8px 0;
+      padding-left: 24px;
+    }
+
+    .message.agent .md-body li {
+      margin: 4px 0;
+    }
+
+    .message.agent .md-body li > ul,
+    .message.agent .md-body li > ol {
+      margin: 2px 0;
+    }
+
+    .message.agent .md-body strong {
+      color: #f0f0ff;
+      font-weight: 600;
+    }
+
+    .message.agent .md-body em {
+      font-style: italic;
+      color: #c4c6d8;
+    }
+
+    .message.agent .md-body code {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 0.9em;
+      background: rgba(0,0,0,0.3);
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+
+    .message.agent .md-body pre {
+      background: rgba(0,0,0,0.3);
+      padding: 10px 12px;
+      border-radius: 8px;
+      overflow-x: auto;
+      margin: 8px 0;
+    }
+
+    .message.agent .md-body pre code {
+      background: none;
+      padding: 0;
+    }
+
+    .message.agent .md-body blockquote {
+      border-left: 3px solid var(--accent);
+      padding-left: 12px;
+      margin: 8px 0;
+      color: var(--text-dim);
+    }
+
+    .message.agent .md-body table {
+      border-collapse: collapse;
+      margin: 8px 0;
+      width: 100%;
+    }
+
+    .message.agent .md-body th,
+    .message.agent .md-body td {
+      border: 1px solid var(--border);
+      padding: 6px 10px;
+      text-align: left;
+    }
+
+    .message.agent .md-body th {
+      background: rgba(0,0,0,0.2);
+    }
+
+    .message.agent .md-body a {
+      color: #818cf8;
+      text-decoration: underline;
+    }
+
+    .message.agent .md-body > *:first-child {
+      margin-top: 0;
+    }
+
+    .message.agent .md-body > *:last-child {
+      margin-bottom: 0;
+    }
+
+    .citations-inline {
+      margin-top: 8px;
+      padding: 6px 10px;
+      background: rgba(52, 211, 153, 0.1);
+      border: 1px solid rgba(52, 211, 153, 0.25);
+      border-radius: 8px;
+      font-size: 12px;
+      color: #34d399;
+      line-height: 1.4;
+    }
+
+    .sources-section {
+      margin-top: 10px;
+      border-top: 1px solid rgba(255,255,255,0.08);
+      padding-top: 8px;
+    }
+
+    .sources-toggle {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 12px;
+      font-weight: 600;
+      color: #34d399;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+      user-select: none;
+      padding: 4px 0;
+    }
+
+    .sources-toggle:hover {
+      color: #6ee7b7;
+    }
+
+    .sources-toggle .toggle-arrow {
+      transition: transform 0.2s;
+      font-size: 10px;
+    }
+
+    .sources-toggle .toggle-arrow.open {
+      transform: rotate(90deg);
+    }
+
+    .sources-list {
+      display: none;
+      margin-top: 6px;
+      padding: 0;
+      list-style: none;
+    }
+
+    .sources-list.open {
+      display: block;
+    }
+
+    .sources-list li {
+      display: flex;
+      align-items: flex-start;
+      gap: 6px;
+      padding: 5px 8px;
+      margin: 3px 0;
+      background: rgba(0,0,0,0.2);
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .sources-list li .source-icon {
+      flex-shrink: 0;
+      font-size: 13px;
+      margin-top: 1px;
+    }
+
+    .sources-list li .source-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .sources-list li .source-title {
+      color: #e4e6f0;
+      font-weight: 500;
+      word-break: break-word;
+    }
+
+    .sources-list li .source-url {
+      color: #818cf8;
+      text-decoration: underline;
+      word-break: break-all;
+      font-size: 11px;
+      display: block;
+      margin-top: 2px;
+    }
+
+    .sources-list li .source-url:hover {
+      color: #a5b4fc;
+    }
+
+    .sources-list li .source-snippet {
+      color: var(--text-dim);
+      font-size: 11px;
+      margin-top: 2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .sources-list li .source-badge {
+      font-size: 10px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: rgba(52, 211, 153, 0.15);
+      color: #34d399;
+      flex-shrink: 0;
+      text-transform: uppercase;
+      letter-spacing: 0.3px;
+    }
+
+    .system-msg {
+      align-self: center;
+      color: var(--text-dim);
+      font-size: 13px;
+      padding: 6px 14px;
+      background: var(--surface2);
+      border-radius: 20px;
+    }
+
+    /* ---- Tool Call & Source Cards ---- */
+    .tool-call-card {
+      align-self: flex-start;
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #1e2a3a;
+      border-left: 3px solid #f59e0b;
+      font-size: 13px;
+      line-height: 1.5;
+      animation: fadeIn 0.25s ease;
+      color: var(--text-dim);
+    }
+
+    .tool-call-card .tool-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .tool-call-card .tool-icon {
+      font-size: 14px;
+    }
+
+    .tool-call-card .tool-name {
+      font-weight: 600;
+      color: #f59e0b;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .tool-call-card .tool-status {
+      font-size: 11px;
+      color: var(--text-dim);
+      margin-left: auto;
+      padding: 1px 6px;
+      background: rgba(245, 158, 11, 0.15);
+      border-radius: 8px;
+    }
+
+    .tool-call-card .tool-args {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(0,0,0,0.2);
+      padding: 6px 8px;
+      border-radius: 6px;
+      margin-top: 4px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 120px;
+      overflow-y: auto;
+    }
+
+    .source-card {
+      align-self: flex-start;
+      max-width: 80%;
+      padding: 10px 14px;
+      border-radius: 10px;
+      background: #1a2e1a;
+      border-left: 3px solid #34d399;
+      font-size: 13px;
+      line-height: 1.5;
+      animation: fadeIn 0.25s ease;
+      color: var(--text-dim);
+    }
+
+    .source-card .source-header {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .source-card .source-label {
+      font-weight: 600;
+      color: #34d399;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.5px;
+    }
+
+    .source-card .source-content {
+      font-family: 'SF Mono', 'Fira Code', monospace;
+      font-size: 11px;
+      color: #94a3b8;
+      background: rgba(0,0,0,0.2);
+      padding: 6px 8px;
+      border-radius: 6px;
+      margin-top: 4px;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-height: 200px;
+      overflow-y: auto;
+    }
+
+    /* ---- Listening indicator ---- */
+    #listening-indicator {
+      align-self: center;
+      display: none;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 18px;
+      border-radius: 20px;
+      background: var(--surface2);
+      color: var(--text-dim);
+      font-size: 13px;
+    }
+
+    #listening-indicator.visible { display: flex; }
+
+    .wave-bars {
+      display: flex;
+      gap: 2px;
+      align-items: center;
+      height: 16px;
+    }
+
+    .wave-bars span {
+      width: 3px;
+      background: var(--accent);
+      border-radius: 2px;
+      animation: wave 0.8s ease-in-out infinite;
+    }
+
+    .wave-bars span:nth-child(1) { height: 6px;  animation-delay: 0s; }
+    .wave-bars span:nth-child(2) { height: 12px; animation-delay: 0.1s; }
+    .wave-bars span:nth-child(3) { height: 8px;  animation-delay: 0.2s; }
+    .wave-bars span:nth-child(4) { height: 14px; animation-delay: 0.3s; }
+    .wave-bars span:nth-child(5) { height: 6px;  animation-delay: 0.4s; }
+
+    @keyframes wave {
+      0%, 100% { transform: scaleY(0.5); }
+      50%      { transform: scaleY(1.2); }
+    }
+
+    /* ---- Controls ---- */
+    #controls {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px 24px 28px;
+      background: var(--surface);
+      border-top: 1px solid var(--border);
+      gap: 16px;
+      flex-shrink: 0;
+    }
+
+    .btn {
+      border: none;
+      cursor: pointer;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+    }
+
+    #mic-btn {
+      width: 64px;
+      height: 64px;
+      background: var(--accent);
+      color: white;
+      box-shadow: 0 4px 20px var(--accent-glow);
+    }
+
+    #mic-btn:hover {
+      transform: scale(1.08);
+      box-shadow: 0 6px 30px var(--accent-glow);
+    }
+
+    #mic-btn.active {
+      background: var(--danger);
+      box-shadow: 0 4px 20px rgba(255, 77, 106, 0.35);
+      animation: pulse 1.5s ease infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { box-shadow: 0 4px 20px rgba(255, 77, 106, 0.35); }
+      50%      { box-shadow: 0 4px 40px rgba(255, 77, 106, 0.55); }
+    }
+
+    #mic-btn svg { width: 28px; height: 28px; }
+
+    #disconnect-btn {
+      width: 44px;
+      height: 44px;
+      background: var(--surface2);
+      color: var(--text-dim);
+      border: 1px solid var(--border);
+    }
+
+    #disconnect-btn:hover {
+      background: var(--danger);
+      color: white;
+      border-color: var(--danger);
+    }
+
+    #disconnect-btn svg { width: 18px; height: 18px; }
+
+    #mic-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+      animation: none;
+    }
+
+    /* ---- Visualizer ---- */
+    #visualizer-container {
+      position: relative;
+      width: 64px;
+      height: 64px;
+    }
+
+    #visualizer-canvas {
+      position: absolute;
+      top: -10px;
+      left: -10px;
+      width: 84px;
+      height: 84px;
+      pointer-events: none;
+    }
+
+    /* ---- Chat Input ---- */
+    #chat-input-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      max-width: 600px;
+    }
+
+    #chat-input {
+      flex: 1;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 10px 16px;
+      font-size: 14px;
+      color: var(--text);
+      outline: none;
+      font-family: inherit;
+      transition: border-color 0.2s;
+    }
+
+    #chat-input:focus {
+      border-color: var(--accent);
+    }
+
+    #chat-input::placeholder {
+      color: var(--text-dim);
+    }
+
+    #chat-input:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
+
+    #send-btn {
+      width: 40px;
+      height: 40px;
+      background: var(--accent);
+      color: white;
+      border: none;
+      border-radius: 50%;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: all 0.2s;
+      flex-shrink: 0;
+    }
+
+    #send-btn:hover {
+      transform: scale(1.08);
+      box-shadow: 0 4px 16px var(--accent-glow);
+    }
+
+    #send-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+
+    #send-btn svg {
+      width: 18px;
+      height: 18px;
+    }
+
+    /* ---- Responsive ---- */
+    @media (max-width: 600px) {
+      .message { max-width: 90%; }
+      header { padding: 12px 16px; }
+      #chat-container { padding: 16px; }
+      #controls { flex-wrap: wrap; }
+      #chat-input-bar { max-width: 100%; order: 1; }
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+        <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+        <line x1="12" y1="19" x2="12" y2="23"/>
+        <line x1="8" y1="23" x2="16" y2="23"/>
+      </svg>
+      Voice Agent
+    </div>
+    <div id="status-badge">
+      <span id="status-dot"></span>
+      <span id="status-text">Disconnected</span>
+    </div>
+  </header>
+
+  <div id="chat-container">
+    <div class="system-msg">Click the microphone to start a conversation</div>
+  </div>
+
+  <div id="listening-indicator">
+    <div class="wave-bars">
+      <span></span><span></span><span></span><span></span><span></span>
+    </div>
+    <span id="indicator-text">Listening...</span>
+  </div>
+
+  <div id="controls">
+    <div id="visualizer-container">
+      <canvas id="visualizer-canvas"></canvas>
+      <button id="mic-btn" class="btn" title="Start voice chat">
+        <svg id="mic-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <svg id="stop-icon" style="display:none" viewBox="0 0 24 24" fill="currentColor">
+          <rect x="6" y="6" width="12" height="12" rx="2"/>
+        </svg>
+      </button>
+    </div>
+    <div id="chat-input-bar">
+      <input id="chat-input" type="text" placeholder="Type a message..." disabled />
+      <button id="send-btn" title="Send message" disabled>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="22" y1="2" x2="11" y2="13"/>
+          <polygon points="22 2 15 22 11 13 2 9 22 2"/>
+        </svg>
+      </button>
+    </div>
+    <button id="disconnect-btn" class="btn" title="Disconnect" style="display:none">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+      </svg>
+    </button>
+  </div>
+
+<script>
+// ========================================================================
+// Voice Agent Chat — Client
+// ========================================================================
+const SAMPLE_RATE = 24000;
+const CHANNELS = 1;
+const CHUNK_MS = 50;                       // send every 50ms
+const CHUNK_SAMPLES = (SAMPLE_RATE * CHUNK_MS) / 1000;  // 1200
+
+// DOM elements
+const chatContainer    = document.getElementById('chat-container');
+const micBtn           = document.getElementById('mic-btn');
+const micIcon          = document.getElementById('mic-icon');
+const stopIcon         = document.getElementById('stop-icon');
+const disconnectBtn    = document.getElementById('disconnect-btn');
+const statusDot        = document.getElementById('status-dot');
+const statusText       = document.getElementById('status-text');
+const listeningInd     = document.getElementById('listening-indicator');
+const indicatorText    = document.getElementById('indicator-text');
+const canvas           = document.getElementById('visualizer-canvas');
+const canvasCtx        = canvas.getContext('2d');
+const chatInput        = document.getElementById('chat-input');
+const sendBtn          = document.getElementById('send-btn');
+
+// State
+let ws = null;
+let audioCtx = null;
+let micStream = null;
+let scriptNode = null;
+let isConnected = false;
+let isRecording = false;
+
+// Playback
+let playbackCtx = null;
+let nextPlayTime = 0;
+const PLAYBACK_BUFFER_SEC = 0.05;  // small buffer to keep playback smooth
+
+// ---- UI Helpers ----
+function setStatus(text, state) {
+  statusText.textContent = text;
+  statusDot.className = state || '';
+}
+
+function addMessage(text, role, citations, sources) {
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  const label = document.createElement('div');
+  label.className = 'label';
+  label.textContent = role === 'user' ? 'You' : 'Agent';
+  const body = document.createElement('div');
+  if (role === 'agent' && typeof marked !== 'undefined') {
+    body.className = 'md-body';
+    body.innerHTML = marked.parse(text);
+  } else {
+    body.textContent = text;
+  }
+  div.appendChild(label);
+  div.appendChild(body);
+
+  // Show inline citations if found in the text
+  if (citations && citations.length > 0) {
+    const citDiv = document.createElement('div');
+    citDiv.className = 'citations-inline';
+    citDiv.textContent = '\uD83D\uDCCE Sources: ' + citations.join(', ');
+    div.appendChild(citDiv);
+  }
+
+  // Combine explicit sources with any pending sources
+  const allSources = deduplicateSources([...(sources || []), ...pendingSources]);
+  pendingSources = [];  // reset pending
+
+  if (role === 'agent' && allSources.length > 0) {
+    div.appendChild(buildSourcesSection(allSources));
+  }
+
+  // Tag as last agent message so response_done can add late sources
+  if (role === 'agent') {
+    div.setAttribute('data-agent-msg', 'true');
+  }
+
+  chatContainer.appendChild(div);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+function deduplicateSources(sources) {
+  const seen = new Set();
+  return sources.filter(s => {
+    const key = (s.url || '') + '|' + (s.title || '');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+function buildSourcesSection(sources) {
+  const section = document.createElement('div');
+  section.className = 'sources-section';
+
+  const toggle = document.createElement('div');
+  toggle.className = 'sources-toggle';
+  const arrow = document.createElement('span');
+  arrow.className = 'toggle-arrow';
+  arrow.textContent = '\u25B6';
+  toggle.appendChild(arrow);
+  const toggleLabel = document.createElement('span');
+  toggleLabel.textContent = `\uD83D\uDCC4 ${sources.length} source${sources.length !== 1 ? 's' : ''} referenced`;
+  toggle.appendChild(toggleLabel);
+  section.appendChild(toggle);
+
+  const list = document.createElement('ul');
+  list.className = 'sources-list';
+
+  sources.forEach((src, idx) => {
+    const li = document.createElement('li');
+
+    const icon = document.createElement('span');
+    icon.className = 'source-icon';
+    if (src.type === 'tool_call') {
+      icon.textContent = '\u2692\uFE0F';
+    } else if (src.type === 'tool_result') {
+      icon.textContent = '\uD83D\uDCC2';
+    } else if (src.url && src.url.endsWith('.pdf')) {
+      icon.textContent = '\uD83D\uDCC4';
+    } else if (src.type === 'annotation') {
+      icon.textContent = '\uD83D\uDCCC';
+    } else {
+      icon.textContent = '\uD83D\uDD17';
+    }
+    li.appendChild(icon);
+
+    const info = document.createElement('div');
+    info.className = 'source-info';
+
+    const title = document.createElement('span');
+    title.className = 'source-title';
+    title.textContent = src.title || src.url || 'Source';
+    info.appendChild(title);
+
+    if (src.url) {
+      const link = document.createElement('a');
+      link.className = 'source-url';
+      link.href = src.url;
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      // Show truncated URL
+      link.textContent = src.url.length > 80 ? src.url.slice(0, 77) + '...' : src.url;
+      info.appendChild(link);
+    }
+
+    if (src.snippet) {
+      const snippet = document.createElement('div');
+      snippet.className = 'source-snippet';
+      snippet.textContent = src.snippet;
+      info.appendChild(snippet);
+    }
+
+    li.appendChild(info);
+
+    if (src.type) {
+      const badge = document.createElement('span');
+      badge.className = 'source-badge';
+      const typeLabels = {
+        'link': 'link',
+        'url': 'url',
+        'tool_call': 'tool',
+        'tool_result': 'data',
+        'annotation': 'ref',
+      };
+      badge.textContent = typeLabels[src.type] || src.type;
+      li.appendChild(badge);
+    }
+
+    list.appendChild(li);
+  });
+
+  section.appendChild(list);
+
+  // Toggle open/close
+  toggle.addEventListener('click', () => {
+    arrow.classList.toggle('open');
+    list.classList.toggle('open');
+  });
+
+  // Auto-open by default
+  arrow.classList.add('open');
+  list.classList.add('open');
+
+  return section;
+}
+
+function addSystemMsg(text) {
+  const div = document.createElement('div');
+  div.className = 'system-msg';
+  div.textContent = text;
+  chatContainer.appendChild(div);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+// Track active tool calls so we can update their status
+const activeToolCalls = {};
+
+// Pending sources to attach to the next agent message
+let pendingSources = [];
+
+function addToolCallMsg(name, args, callId) {
+  const div = document.createElement('div');
+  div.className = 'tool-call-card';
+  if (callId) div.id = `tool-${callId}`;
+
+  const header = document.createElement('div');
+  header.className = 'tool-header';
+
+  const icon = document.createElement('span');
+  icon.className = 'tool-icon';
+  icon.textContent = '\u2692\uFE0F';  // hammer and wrench
+
+  const nameEl = document.createElement('span');
+  nameEl.className = 'tool-name';
+  nameEl.textContent = name || 'Tool';
+
+  const status = document.createElement('span');
+  status.className = 'tool-status';
+  status.textContent = 'calling...';
+  if (callId) status.id = `tool-status-${callId}`;
+
+  header.appendChild(icon);
+  header.appendChild(nameEl);
+  header.appendChild(status);
+  div.appendChild(header);
+
+  // Show arguments if present
+  if (args) {
+    try {
+      const parsed = JSON.parse(args);
+      const argsDiv = document.createElement('div');
+      argsDiv.className = 'tool-args';
+      argsDiv.textContent = JSON.stringify(parsed, null, 2);
+      div.appendChild(argsDiv);
+    } catch (e) {
+      if (args.trim()) {
+        const argsDiv = document.createElement('div');
+        argsDiv.className = 'tool-args';
+        argsDiv.textContent = args;
+        div.appendChild(argsDiv);
+      }
+    }
+  }
+
+  chatContainer.appendChild(div);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+  if (callId) activeToolCalls[callId] = div;
+}
+
+function addSourceMsg(callId, output) {
+  // Update the tool call status if we can find it
+  const statusEl = document.getElementById(`tool-status-${callId}`);
+  if (statusEl) statusEl.textContent = 'done';
+
+  const div = document.createElement('div');
+  div.className = 'source-card';
+
+  const header = document.createElement('div');
+  header.className = 'source-header';
+
+  const icon = document.createElement('span');
+  icon.textContent = '\uD83D\uDCC4';  // page emoji
+
+  const label = document.createElement('span');
+  label.className = 'source-label';
+  label.textContent = 'Source Data';
+
+  header.appendChild(icon);
+  header.appendChild(label);
+  div.appendChild(header);
+
+  if (output) {
+    const content = document.createElement('div');
+    content.className = 'source-content';
+    try {
+      const parsed = JSON.parse(output);
+      content.textContent = JSON.stringify(parsed, null, 2);
+    } catch (e) {
+      content.textContent = output;
+    }
+    // Truncate very long output for display
+    if (content.textContent.length > 2000) {
+      content.textContent = content.textContent.slice(0, 2000) + '\n... (truncated)';
+    }
+    div.appendChild(content);
+  }
+
+  chatContainer.appendChild(div);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+function addAnnotationMsg(type, source) {
+  const div = document.createElement('div');
+  div.className = 'source-card';
+
+  const header = document.createElement('div');
+  header.className = 'source-header';
+
+  const icon = document.createElement('span');
+  icon.textContent = '\uD83D\uDCC4';
+
+  const label = document.createElement('span');
+  label.className = 'source-label';
+  label.textContent = type || 'Source';
+
+  header.appendChild(icon);
+  header.appendChild(label);
+  div.appendChild(header);
+
+  if (source) {
+    const content = document.createElement('div');
+    content.className = 'source-content';
+    content.textContent = source;
+    div.appendChild(content);
+  }
+
+  chatContainer.appendChild(div);
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+function showIndicator(text) {
+  indicatorText.textContent = text;
+  listeningInd.classList.add('visible');
+}
+
+function hideIndicator() {
+  listeningInd.classList.remove('visible');
+}
+
+// ---- Audio Visualizer ----
+let analyser = null;
+let animFrame = null;
+
+function startVisualizer(stream) {
+  if (!audioCtx) return;
+  analyser = audioCtx.createAnalyser();
+  analyser.fftSize = 256;
+  const source = audioCtx.createMediaStreamSource(stream);
+  source.connect(analyser);
+  drawVisualizer();
+}
+
+function drawVisualizer() {
+  if (!analyser) return;
+  animFrame = requestAnimationFrame(drawVisualizer);
+
+  const bufLen = analyser.frequencyBinCount;
+  const data = new Uint8Array(bufLen);
+  analyser.getByteFrequencyData(data);
+
+  const w = canvas.width = 84;
+  const h = canvas.height = 84;
+  canvasCtx.clearRect(0, 0, w, h);
+
+  // Draw circular visualizer around the mic button
+  const cx = w / 2, cy = h / 2, r = 36;
+  const bars = 32;
+  for (let i = 0; i < bars; i++) {
+    const angle = (i / bars) * Math.PI * 2 - Math.PI / 2;
+    const val = data[i % bufLen] / 255;
+    const barH = 4 + val * 10;
+    const x1 = cx + Math.cos(angle) * r;
+    const y1 = cy + Math.sin(angle) * r;
+    const x2 = cx + Math.cos(angle) * (r + barH);
+    const y2 = cy + Math.sin(angle) * (r + barH);
+
+    canvasCtx.beginPath();
+    canvasCtx.moveTo(x1, y1);
+    canvasCtx.lineTo(x2, y2);
+    canvasCtx.strokeStyle = `rgba(108, 99, 255, ${0.4 + val * 0.6})`;
+    canvasCtx.lineWidth = 2;
+    canvasCtx.lineCap = 'round';
+    canvasCtx.stroke();
+  }
+}
+
+function stopVisualizer() {
+  if (animFrame) cancelAnimationFrame(animFrame);
+  analyser = null;
+  canvasCtx.clearRect(0, 0, canvas.width, canvas.height);
+}
+
+// ---- Source extraction helpers ----
+function extractSourcesFromJSON(data) {
+  const sources = [];
+  let items = [];
+  if (Array.isArray(data)) {
+    items = data;
+  } else if (data && typeof data === 'object') {
+    for (const key of ['results', 'documents', 'data', 'items', 'value', 'chunks']) {
+      if (Array.isArray(data[key])) { items = data[key]; break; }
+    }
+    if (items.length === 0) items = [data];
+  }
+  items.slice(0, 10).forEach(item => {
+    if (!item || typeof item !== 'object') return;
+    const src = {};
+    for (const k of ['title', 'filename', 'file_name', 'name', 'document_name', 'source']) {
+      if (item[k] && typeof item[k] === 'string') { src.title = item[k]; break; }
+    }
+    for (const k of ['url', 'file_url', 'source_url', 'link', 'filepath']) {
+      if (item[k] && typeof item[k] === 'string') { src.url = item[k]; break; }
+    }
+    for (const k of ['snippet', 'content', 'text', 'chunk', 'passage', 'excerpt']) {
+      if (item[k] && typeof item[k] === 'string') { src.snippet = item[k].slice(0, 200); break; }
+    }
+    if (src.title || src.url || src.snippet) {
+      src.type = 'tool_result';
+      sources.push(src);
+    }
+  });
+  return sources;
+}
+
+function attachSourcesToLastAgentMessage(sources) {
+  if (!sources || sources.length === 0) return;
+  // Find the last agent message in the chat
+  const messages = chatContainer.querySelectorAll('.message.agent[data-agent-msg]');
+  if (messages.length === 0) return;
+  const lastMsg = messages[messages.length - 1];
+
+  // Check if it already has a sources section
+  let existingSection = lastMsg.querySelector('.sources-section');
+  if (existingSection) {
+    // Merge new sources into existing
+    const existingList = existingSection.querySelector('.sources-list');
+    const existingTitles = new Set();
+    existingList.querySelectorAll('.source-title').forEach(el => existingTitles.add(el.textContent));
+
+    const dSources = deduplicateSources(sources).filter(s => !existingTitles.has(s.title || s.url || 'Source'));
+    dSources.forEach(src => {
+      const li = buildSourceItem(src);
+      existingList.appendChild(li);
+    });
+    // Update count
+    const toggle = existingSection.querySelector('.sources-toggle span:last-child');
+    if (toggle) {
+      const count = existingList.children.length;
+      toggle.textContent = `\uD83D\uDCC4 ${count} source${count !== 1 ? 's' : ''} referenced`;
+    }
+  } else {
+    // Create new sources section
+    lastMsg.appendChild(buildSourcesSection(deduplicateSources(sources)));
+  }
+  chatContainer.scrollTop = chatContainer.scrollHeight;
+}
+
+function buildSourceItem(src) {
+  const li = document.createElement('li');
+
+  const icon = document.createElement('span');
+  icon.className = 'source-icon';
+  if (src.type === 'tool_call') icon.textContent = '\u2692\uFE0F';
+  else if (src.type === 'tool_result') icon.textContent = '\uD83D\uDCC2';
+  else if (src.url && src.url.endsWith('.pdf')) icon.textContent = '\uD83D\uDCC4';
+  else if (src.type === 'annotation') icon.textContent = '\uD83D\uDCCC';
+  else icon.textContent = '\uD83D\uDD17';
+  li.appendChild(icon);
+
+  const info = document.createElement('div');
+  info.className = 'source-info';
+
+  const title = document.createElement('span');
+  title.className = 'source-title';
+  title.textContent = src.title || src.url || 'Source';
+  info.appendChild(title);
+
+  if (src.url) {
+    const link = document.createElement('a');
+    link.className = 'source-url';
+    link.href = src.url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = src.url.length > 80 ? src.url.slice(0, 77) + '...' : src.url;
+    info.appendChild(link);
+  }
+
+  if (src.snippet) {
+    const snippet = document.createElement('div');
+    snippet.className = 'source-snippet';
+    snippet.textContent = src.snippet;
+    info.appendChild(snippet);
+  }
+
+  li.appendChild(info);
+
+  if (src.type) {
+    const badge = document.createElement('span');
+    badge.className = 'source-badge';
+    const typeLabels = { 'link': 'link', 'url': 'url', 'tool_call': 'tool', 'tool_result': 'data', 'annotation': 'ref' };
+    badge.textContent = typeLabels[src.type] || src.type;
+    li.appendChild(badge);
+  }
+  return li;
+}
+
+// ---- WebSocket ----
+function connectWS() {
+  const proto = location.protocol === 'https:' ? 'wss' : 'ws';
+  ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    isConnected = true;
+    setStatus('Connected', 'connected');
+    disconnectBtn.style.display = '';
+    chatInput.disabled = false;
+    sendBtn.disabled = false;
+    addSystemMsg('Connected to voice agent');
+    ws.send(JSON.stringify({ type: 'start_session' }));
+  };
+
+  ws.onmessage = (evt) => {
+    if (evt.data instanceof ArrayBuffer) {
+      // Binary = PCM16 audio from agent
+      playAudioChunk(new Uint8Array(evt.data));
+    } else {
+      // JSON event
+      handleServerEvent(JSON.parse(evt.data));
+    }
+  };
+
+  ws.onclose = () => {
+    isConnected = false;
+    setStatus('Disconnected', '');
+    disconnectBtn.style.display = 'none';
+    chatInput.disabled = true;
+    sendBtn.disabled = true;
+    hideIndicator();
+    stopRecording();
+    addSystemMsg('Disconnected');
+  };
+
+  ws.onerror = (err) => {
+    console.error('WebSocket error', err);
+    setStatus('Error', 'error');
+  };
+}
+
+function handleServerEvent(evt) {
+  console.log('<<< Server event:', evt.type, evt);
+  switch (evt.type) {
+    case 'session_ready':
+      addSystemMsg(`Session ready \u2014 model: ${evt.model || 'N/A'}`);
+      break;
+
+    case 'user_transcript':
+      if (evt.text) addMessage(evt.text, 'user');
+      break;
+
+    case 'agent_text':
+      if (evt.text) addMessage(evt.text, 'agent', evt.citations, evt.sources);
+      break;
+
+    case 'agent_transcript':
+      if (evt.text) addMessage(evt.text, 'agent', evt.citations, evt.sources);
+      break;
+
+    case 'speech_started':
+      setStatus('Listening', 'speaking');
+      showIndicator('Listening...');
+      stopPlayback();
+      break;
+
+    case 'speech_stopped':
+      setStatus('Processing', 'connected');
+      showIndicator('Processing...');
+      break;
+
+    case 'response_started':
+      setStatus('Agent speaking', 'connected');
+      showIndicator('Agent speaking...');
+      break;
+
+    case 'response_audio_done':
+      hideIndicator();
+      setStatus('Connected', 'connected');
+      break;
+
+    case 'tool_call':
+      addToolCallMsg(evt.name, evt.arguments, evt.call_id);
+      break;
+
+    case 'tool_output':
+      addSourceMsg(evt.call_id, evt.output);
+      // Also track as pending source for the next agent message
+      try {
+        const outputData = JSON.parse(evt.output);
+        const extractedSources = extractSourcesFromJSON(outputData);
+        pendingSources.push(...extractedSources);
+      } catch (e) {
+        // Not JSON, skip
+      }
+      break;
+
+    case 'annotation':
+      addAnnotationMsg(evt.type_name || evt['type'], evt.source);
+      break;
+
+    case 'response_done':
+      hideIndicator();
+      setStatus('Connected', 'connected');
+      // Show tools used if any were detected
+      if (evt.tools_used && evt.tools_used.length > 0) {
+        addSystemMsg(`\u2692\uFE0F Tools used: ${evt.tools_used.join(', ')}`);
+      }
+      // If there are late-arriving sources (from response_done), attach to last agent message
+      if (evt.sources && evt.sources.length > 0) {
+        attachSourcesToLastAgentMessage(evt.sources);
+      }
+      // Also attach any remaining pending sources
+      if (pendingSources.length > 0) {
+        attachSourcesToLastAgentMessage(pendingSources);
+        pendingSources = [];
+      }
+      break;
+
+    case 'error':
+      addSystemMsg(`Error: ${evt.message}`);
+      setStatus('Error', 'error');
+      break;
+  }
+}
+
+// ---- Microphone Capture ----
+async function startRecording() {
+  try {
+    // navigator.mediaDevices requires a secure context (HTTPS or localhost)
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      addSystemMsg('Microphone access requires HTTPS or localhost. Please open http://localhost:8765');
+      return;
+    }
+
+    audioCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: {
+        sampleRate: SAMPLE_RATE,
+        channelCount: CHANNELS,
+        echoCancellation: true,
+        noiseSuppression: true,
+        autoGainControl: true,
+      }
+    });
+
+    const source = audioCtx.createMediaStreamSource(micStream);
+
+    // ScriptProcessor for capturing raw PCM (widely supported)
+    scriptNode = audioCtx.createScriptProcessor(4096, 1, 1);
+    let sendBuffer = new Float32Array(0);
+
+    scriptNode.onaudioprocess = (e) => {
+      if (!isConnected || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+      const input = e.inputBuffer.getChannelData(0);
+
+      // Accumulate samples
+      const merged = new Float32Array(sendBuffer.length + input.length);
+      merged.set(sendBuffer);
+      merged.set(input, sendBuffer.length);
+      sendBuffer = merged;
+
+      // Send in chunks
+      while (sendBuffer.length >= CHUNK_SAMPLES) {
+        const chunk = sendBuffer.slice(0, CHUNK_SAMPLES);
+        sendBuffer = sendBuffer.slice(CHUNK_SAMPLES);
+
+        // Convert Float32 [-1,1] -> Int16
+        const pcm16 = new Int16Array(chunk.length);
+        for (let i = 0; i < chunk.length; i++) {
+          const s = Math.max(-1, Math.min(1, chunk[i]));
+          pcm16[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+        }
+        ws.send(pcm16.buffer);
+      }
+    };
+
+    source.connect(scriptNode);
+    scriptNode.connect(audioCtx.destination); // required for processing
+
+    isRecording = true;
+    micBtn.classList.add('active');
+    micIcon.style.display = 'none';
+    stopIcon.style.display = '';
+
+    startVisualizer(micStream);
+
+    // Connect WebSocket
+    connectWS();
+
+  } catch (err) {
+    console.error('Mic error:', err);
+    addSystemMsg(`Microphone error: ${err.message}`);
+  }
+}
+
+function stopRecording() {
+  if (scriptNode) {
+    scriptNode.disconnect();
+    scriptNode = null;
+  }
+  if (micStream) {
+    micStream.getTracks().forEach(t => t.stop());
+    micStream = null;
+  }
+  if (audioCtx && audioCtx.state !== 'closed') {
+    audioCtx.close();
+    audioCtx = null;
+  }
+  isRecording = false;
+  micBtn.classList.remove('active');
+  micIcon.style.display = '';
+  stopIcon.style.display = 'none';
+  stopVisualizer();
+}
+
+// ---- Audio Playback ----
+function ensurePlaybackCtx() {
+  if (!playbackCtx || playbackCtx.state === 'closed') {
+    playbackCtx = new AudioContext({ sampleRate: SAMPLE_RATE });
+    nextPlayTime = 0;
+  }
+}
+
+function playAudioChunk(pcm16Bytes) {
+  ensurePlaybackCtx();
+
+  // Convert bytes -> Int16 -> Float32
+  const int16 = new Int16Array(pcm16Bytes.buffer, pcm16Bytes.byteOffset, pcm16Bytes.byteLength / 2);
+  const float32 = new Float32Array(int16.length);
+  for (let i = 0; i < int16.length; i++) {
+    float32[i] = int16[i] / 32768;
+  }
+
+  const buffer = playbackCtx.createBuffer(1, float32.length, SAMPLE_RATE);
+  buffer.getChannelData(0).set(float32);
+
+  const source = playbackCtx.createBufferSource();
+  source.buffer = buffer;
+  source.connect(playbackCtx.destination);
+
+  const now = playbackCtx.currentTime;
+  if (nextPlayTime < now) {
+    nextPlayTime = now + PLAYBACK_BUFFER_SEC;
+  }
+  source.start(nextPlayTime);
+  nextPlayTime += buffer.duration;
+}
+
+function stopPlayback() {
+  if (playbackCtx && playbackCtx.state !== 'closed') {
+    playbackCtx.close();
+    playbackCtx = null;
+    nextPlayTime = 0;
+  }
+}
+
+// ---- Event Handlers ----
+micBtn.addEventListener('click', () => {
+  if (!isRecording) {
+    startRecording();
+  } else {
+    disconnect();
+  }
+});
+
+disconnectBtn.addEventListener('click', disconnect);
+
+// ---- Chat text input ----
+function sendChatMessage() {
+  const text = chatInput.value.trim();
+  if (!text || !isConnected || !ws || ws.readyState !== WebSocket.OPEN) return;
+  ws.send(JSON.stringify({ type: 'chat_message', text: text }));
+  chatInput.value = '';
+}
+
+sendBtn.addEventListener('click', sendChatMessage);
+
+chatInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    sendChatMessage();
+  }
+});
+
+function disconnect() {
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    ws.send(JSON.stringify({ type: 'stop' }));
+    ws.close();
+  }
+  stopRecording();
+  stopPlayback();
+  isConnected = false;
+  setStatus('Disconnected', '');
+  disconnectBtn.style.display = 'none';
+  hideIndicator();
+}
+
+</script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+azure-ai-voicelive[aiohttp]
+pyaudio
+python-dotenv
+azure-identity
+fastapi
+uvicorn[standard]
